@@ -1,3 +1,9 @@
+Changes in version v2.15.4 - 2026-11-18
+- Issue 40556: Server: Fix remote bridge crash due to ClientID map eviction
+- Issue 40552: Server: Bound creation of smux streams
+- Issue 40577: Tests: Fix occasional concurrency test failure
+- Updates to dependencies, includes security fixes
+
 Changes in version v2.15.3 - 2026-10-28
 - Issue 40553: Broker: fix proxy answer resource exhaustion vuln
 - Issue 40557: Proxy: Fix deadlock bug in fixed capacity proxies
