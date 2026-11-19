@@ -68,7 +68,7 @@ func metricsHandler(metricsFilename string, w http.ResponseWriter, r *http.Reque
 
 	metricsFile, err := os.OpenFile(metricsFilename, os.O_RDONLY, 0644)
 	if err != nil {
-		log.Println("Error opening metrics file for reading")
+		log.Printf("Error opening metrics file for reading: %v", err)
 		http.NotFound(w, r)
 		return
 	}
@@ -89,7 +89,7 @@ func debugHandler(i *IPC, w http.ResponseWriter, r *http.Request) {
 
 	err := i.Debug(new(interface{}), &response)
 	if err != nil {
-		log.Println(err)
+		log.Printf("Error reading debug information: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -105,7 +105,7 @@ For snowflake proxies to request a client from the Broker.
 func proxyPolls(i *IPC, w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, readLimit))
 	if err != nil {
-		log.Println("Invalid data.", err.Error())
+		log.Printf("Error reading proxy poll: %v", err)
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -125,7 +125,7 @@ func proxyPolls(i *IPC, w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, messages.ErrInternal):
 		fallthrough
 	default:
-		log.Println(err)
+		log.Printf("Error processing proxy poll: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -146,7 +146,7 @@ func clientOffers(i *IPC, w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, readLimit))
 	if err != nil {
-		log.Printf("Error reading client request: %s", err.Error())
+		log.Printf("Error reading client request: %v", err)
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -165,7 +165,7 @@ func clientOffers(i *IPC, w http.ResponseWriter, r *http.Request) {
 		}
 		body, err = req.EncodeClientPollRequest()
 		if err != nil {
-			log.Printf("Error shimming the legacy request: %s", err.Error())
+			log.Printf("Error shimming the legacy request: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -181,7 +181,7 @@ func clientOffers(i *IPC, w http.ResponseWriter, r *http.Request) {
 	var response []byte
 	err = i.ClientOffers(arg, &response)
 	if err != nil {
-		log.Println(err)
+		log.Printf("Error processing client offer: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -189,7 +189,7 @@ func clientOffers(i *IPC, w http.ResponseWriter, r *http.Request) {
 	if isLegacy {
 		resp, err := messages.DecodeClientPollResponse(response)
 		if err != nil {
-			log.Println(err)
+			log.Printf("Error decoding client poll response for legacy: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -220,7 +220,7 @@ which the broker will pass back to the original client.
 func proxyAnswers(i *IPC, w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, readLimit))
 	if err != nil {
-		log.Println("Invalid data.", err.Error())
+		log.Printf("Error reading proxy answer: %v", err)
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -246,7 +246,7 @@ func proxyAnswers(i *IPC, w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, messages.ErrInternal):
 		fallthrough
 	default:
-		log.Println(err)
+		log.Printf("Error processing proxy answer: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
