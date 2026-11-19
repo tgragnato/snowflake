@@ -65,6 +65,7 @@ func metricsHandler(metricsFilename string, w http.ResponseWriter, r *http.Reque
 		http.NotFound(w, r)
 		return
 	}
+
 	metricsFile, err := os.OpenFile(metricsFilename, os.O_RDONLY, 0644)
 	if err != nil {
 		log.Println("Error opening metrics file for reading")
