@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"container/heap"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -765,19 +766,58 @@ func TestBrokerProxyAnswers(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := newProxyAnswerRequest(t, data)
 
-		done := make(chan struct{})
-		go func() {
-			proxyAnswers(f.ipc, w, r)
-			close(done)
-		}()
-		answer := <-s.answerChannel
-		<-done
-
-		if w.Code != http.StatusOK {
-			t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+		proxyAnswers(f.ipc, w, r)
+		checkBody(t, w, http.StatusOK, `{"Status":"success"}`)
+		select {
+		case answer := <-s.answerChannel:
+			if answer != rawAnswer {
+				t.Errorf("answer = %q, want %q", answer, rawAnswer)
+			}
+		default:
+			t.Error("answer not available to the client")
 		}
-		if answer != rawAnswer {
-			t.Errorf("answer = %q, want %q", answer, rawAnswer)
+	})
+
+	t.Run("accepts only one concurrent answer", func(t *testing.T) {
+		f, s := newBrokerFixtureWithSnowflake()
+		const attempts = 10
+		results := make(chan string, attempts)
+		start := make(chan struct{})
+		for range attempts {
+			data, err := createProxyAnswer(rawAnswer, sid)
+			if err != nil {
+				t.Fatalf("createProxyAnswer: %v", err)
+			}
+			r := newProxyAnswerRequest(t, data)
+			go func() {
+				<-start
+				w := httptest.NewRecorder()
+				proxyAnswers(f.ipc, w, r)
+				results <- w.Body.String()
+			}()
+		}
+		close(start)
+		var successes, gone int
+		for range attempts {
+			switch body := <-results; body {
+			case `{"Status":"success"}`:
+				successes++
+			case `{"Status":"client gone"}`:
+				gone++
+			default:
+				t.Errorf("unexpected response: %s", body)
+			}
+		}
+		if successes != 1 || gone != attempts-1 {
+			t.Errorf("successes = %d, client gone = %d; want 1 and %d", successes, gone, attempts-1)
+		}
+		select {
+		case answer := <-s.answerChannel:
+			if answer != rawAnswer {
+				t.Errorf("answer = %q, want %q", answer, rawAnswer)
+			}
+		default:
+			t.Error("answer not available to the client")
 		}
 	})
 
@@ -812,6 +852,63 @@ func TestBrokerProxyAnswers(t *testing.T) {
 			t.Errorf("status = %d, want %d", w.Code, http.StatusBadRequest)
 		}
 	})
+}
+
+func TestBrokerClientCancellationPreservesNewPoll(t *testing.T) {
+	t.Parallel()
+
+	f, s := newBrokerFixtureWithSnowflake()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := httptest.NewRecorder()
+	r := newClientOfferRequest(t, NATUnknown).WithContext(ctx)
+	done := make(chan struct{})
+	go func() {
+		clientOffers(f.ipc, w, r)
+		close(done)
+	}()
+	checkOfferSDP(t, <-s.offerChannel)
+
+	replacement := NewSnowflake(sid, "", NATUnrestricted, 0)
+	f.ctx.snowflakeLock.Lock()
+	f.ctx.idToSnowflake[sid] = replacement
+	f.ctx.snowflakeLock.Unlock()
+	cancel()
+	<-done
+
+	checkBody(t, w, http.StatusOK, `{"error":"timed out waiting for answer!"}`)
+	f.ctx.snowflakeLock.Lock()
+	got := f.ctx.idToSnowflake[sid]
+	f.ctx.snowflakeLock.Unlock()
+	if got != replacement {
+		t.Error("client cleanup removed a newer proxy poll")
+	}
+}
+
+func TestBrokerLateProxyAnswer(t *testing.T) {
+	t.Parallel()
+
+	f, s := newBrokerFixtureWithSnowflake()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := httptest.NewRecorder()
+	r := newClientOfferRequest(t, NATUnknown).WithContext(ctx)
+	done := make(chan struct{})
+	go func() {
+		clientOffers(f.ipc, w, r)
+		close(done)
+	}()
+	checkOfferSDP(t, <-s.offerChannel)
+	cancel()
+	<-done
+
+	data, err := createProxyAnswer(rawAnswer, sid)
+	if err != nil {
+		t.Fatalf("createProxyAnswer: %v", err)
+	}
+	answer := httptest.NewRecorder()
+	proxyAnswers(f.ipc, answer, newProxyAnswerRequest(t, data))
+	checkBody(t, answer, http.StatusOK, `{"Status":"client gone"}`)
 }
 
 // newE2EFixture builds a broker with a NullLogger for the end-to-end cases,

@@ -32,7 +32,8 @@ func NewSnowflake(id string, proxyType string, natType string, clients uint64) *
 	snowflake.proxyType = proxyType
 	snowflake.natType = natType
 	snowflake.offerChannel = make(chan *ClientOffer)
-	snowflake.answerChannel = make(chan string)
+	// The proxy can answer before the client starts receiving.
+	snowflake.answerChannel = make(chan string, 1)
 	return snowflake
 }
 

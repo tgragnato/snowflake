@@ -359,7 +359,7 @@ POST /answer HTTP
 
 If the request is well-formed, they receive a 200 OK response.
 
-If the client retrieved the answer:
+If the broker accepted the answer for delivery to the client:
 ```
 HTTP 200 OK
 
@@ -368,7 +368,8 @@ HTTP 200 OK
 }
 ```
 
-If the client left:
+If the client left, the proxy ID is not recognized, or an answer was already
+accepted for that poll:
 ```
 HTTP 200 OK
 
