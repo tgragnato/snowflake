@@ -117,9 +117,9 @@ func (ctx *BrokerContext) Broker() {
 		pool := ctx.GetPool(request)
 		snowflake := NewSnowflake(request.id, request.proxyType, request.natType, request.clients)
 		snowflake.addr = request.addr
-		pool.Push(snowflake)
 		ctx.snowflakeLock.Lock()
 		ctx.idToSnowflake[snowflake.id] = snowflake
+		pool.Push(snowflake)
 		ctx.snowflakeLock.Unlock()
 		// Wait for a client to avail an offer to the snowflake.
 		go func(request *ProxyPoll) {
@@ -129,12 +129,18 @@ func (ctx *BrokerContext) Broker() {
 			case <-time.After(time.Second * ProxyTimeout):
 				// This snowflake is no longer available to serve clients.
 				pool.Remove(snowflake)
-				ctx.snowflakeLock.Lock()
-				delete(ctx.idToSnowflake, snowflake.id)
-				ctx.snowflakeLock.Unlock()
+				ctx.removeSnowflake(snowflake)
 				close(request.offerChannel)
 			}
 		}(request)
+	}
+}
+
+func (ctx *BrokerContext) removeSnowflake(snowflake *Snowflake) {
+	ctx.snowflakeLock.Lock()
+	defer ctx.snowflakeLock.Unlock()
+	if ctx.idToSnowflake[snowflake.id] == snowflake {
+		delete(ctx.idToSnowflake, snowflake.id)
 	}
 }
 

@@ -82,14 +82,15 @@ HTTP 400 BadRequest
 }
 
 == ProxyAnswerResponse ==
-1) If the client retrieved the answer:
+1) If the broker accepted the answer for delivery to the client:
 HTTP 200 OK
 
 {
   Status: "success"
 }
 
-2) If the client left:
+2) If the client left, the proxy ID is not recognized, or an answer was already
+accepted for that poll:
 HTTP 200 OK
 
 {

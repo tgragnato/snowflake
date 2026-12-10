@@ -258,9 +258,7 @@ func (i *IPC) ClientOffers(arg messages.Arg, response *[]byte) error {
 		err = sendClientResponse(resp, response)
 	}
 
-	i.ctx.snowflakeLock.Lock()
-	delete(i.ctx.idToSnowflake, snowflake.id)
-	i.ctx.snowflakeLock.Unlock()
+	i.ctx.removeSnowflake(snowflake)
 
 	return err
 }
@@ -294,15 +292,24 @@ func (i *IPC) ProxyAnswers(arg messages.Arg, response *[]byte) error {
 		return messages.ErrBadRequest
 	}
 
-	var success = true
+	var success bool
 	i.ctx.snowflakeLock.Lock()
-	snowflake, ok := i.ctx.idToSnowflake[req.Sid]
+	snowflake := i.ctx.idToSnowflake[req.Sid]
+	if snowflake != nil {
+		select {
+		case snowflake.answerChannel <- req.Answer:
+			success = true
+			delete(i.ctx.idToSnowflake, req.Sid)
+		default:
+		}
+	}
 	i.ctx.snowflakeLock.Unlock()
-	if !ok || snowflake == nil {
+	if !success {
 		// The snowflake took too long to respond with an answer, so its client
-		// disappeared / the snowflake is no longer recognized by the Broker.
-		success = false
+		// disappeared, or its answer was already accepted.
 		i.ctx.metrics.promMetrics.ProxyAnswerTotal.With(prometheus.Labels{"type": "", "status": "timeout"}).Inc()
+	} else {
+		i.ctx.metrics.promMetrics.ProxyAnswerTotal.With(prometheus.Labels{"type": snowflake.proxyType, "status": "success"}).Inc()
 	}
 
 	b, err := messages.EncodeAnswerResponse(success)
@@ -311,15 +318,6 @@ func (i *IPC) ProxyAnswers(arg messages.Arg, response *[]byte) error {
 		return messages.ErrInternal
 	}
 	*response = b
-
-	if success {
-		i.ctx.metrics.promMetrics.ProxyAnswerTotal.With(prometheus.Labels{"type": snowflake.proxyType, "status": "success"}).Inc()
-		select {
-		case snowflake.answerChannel <- req.Answer:
-		default:
-			log.Printf("received snowflake answer while not listening on answer channel")
-		}
-	}
 
 	return nil
 }
