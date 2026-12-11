@@ -1371,66 +1371,57 @@ func TestConcurrency(t *testing.T) {
 	i := &IPC{ctx}
 	go ctx.Broker()
 
+	var proxies sync.WaitGroup
+	var clients sync.WaitGroup
 	var wg sync.WaitGroup
 
-	const numProxies = 20
-	const numClients = 20
+	proxies.Add(1000)
+	clients.Add(1)
 	// Multiple proxy polls
-	for x := range numProxies {
+	for x := 0; x < 1000; x++ {
+		wp := httptest.NewRecorder()
 		buf := make([]byte, 16)
 		if _, err := rand.Read(buf); err != nil {
 			t.Fatalf("rand.Read: %v", err)
 		}
 		id := strings.TrimRight(base64.StdEncoding.EncodeToString(buf), "=")
 
-		wp := httptest.NewRecorder()
-		datap := bytes.NewReader(fmt.Appendf(nil, `{"Sid": "%s","Version":"1.0","AcceptedRelayPattern":"snowflake.torproject.net"}`, id))
+		datap := bytes.NewReader([]byte(fmt.Sprintf("{\"Sid\": \"%s\",\"Version\":\"1.0\",\"AcceptedRelayPattern\":\"snowflake.torproject.net\"}", id)))
 		rp, err := http.NewRequest("POST", "snowflake.broker/proxy", datap)
 		if err != nil {
-			t.Fatalf("http.NewRequest: %v", err)
+			t.Fatalf("http.NewRequest for proxy poll: %v", err)
 		}
 		rp.RemoteAddr = fmt.Sprintf("1.1.%d.%d", x/256, x%256)
 
 		go func() {
+			proxies.Done()
 			proxyPolls(i, wp, rp)
 			if wp.Code != http.StatusOK {
 				t.Errorf("proxy poll status = %d, want %d", wp.Code, http.StatusOK)
 			}
 
+			clients.Wait()
+
 			// Proxy answers
-			wa := httptest.NewRecorder()
-			dataa, err := createProxyAnswer(rawAnswer, id)
+			answerWriter := httptest.NewRecorder()
+			answerBody, err := createProxyAnswer(rawAnswer, id)
 			if err != nil {
 				t.Errorf("createProxyAnswer: %v", err)
 				return
 			}
-			ra, err := http.NewRequest("POST", "snowflake.broker/answer", dataa)
+			answerRequest, err := http.NewRequest("POST", "snowflake.broker/answer", answerBody)
 			if err != nil {
-				t.Errorf("http.NewRequest: %v", err)
+				t.Errorf("http.NewRequest for proxy answer: %v", err)
 				return
 			}
-			go proxyAnswers(i, wa, ra)
+			go proxyAnswers(i, answerWriter, answerRequest)
 		}()
 	}
-	// Wait for all proxies to be registered by the broker goroutine before
-	// sending client offers: a client that arrives before its proxy has been
-	// pushed onto a pool is answered with "no snowflake proxies available".
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		ctx.snowflakeLock.Lock()
-		registered := len(ctx.idToSnowflake)
-		ctx.snowflakeLock.Unlock()
-		if registered == numProxies {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("only %d of %d proxies registered", registered, numProxies)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	// Wait for all proxies to poll before sending client offers
+	proxies.Wait()
 
 	// Multiple client offers
-	for range numClients {
+	for x := 0; x < 500; x++ {
 		wg.Add(1)
 		wc := httptest.NewRecorder()
 		datac, err := createClientOffer(rawOffer, NATUnrestricted, "")
@@ -1439,7 +1430,7 @@ func TestConcurrency(t *testing.T) {
 		}
 		rc, err := http.NewRequest("POST", "snowflake.broker/client", datac)
 		if err != nil {
-			t.Fatalf("http.NewRequest: %v", err)
+			t.Fatalf("http.NewRequest for client offer: %v", err)
 		}
 
 		go func() {
@@ -1447,12 +1438,18 @@ func TestConcurrency(t *testing.T) {
 			clientOffers(i, wc, rc)
 			if wc.Code != http.StatusOK {
 				t.Errorf("client status = %d, want %d", wc.Code, http.StatusOK)
+				return
 			}
-			respC, _ := messages.DecodeClientPollResponse(wc.Body.Bytes())
+			respC, err := messages.DecodeClientPollResponse(wc.Body.Bytes())
+			if err != nil {
+				t.Errorf("DecodeClientPollResponse: %v", err)
+				return
+			}
 			if !strings.Contains(respC.Answer, "129.97.208.23") {
 				t.Errorf("answer %q does not contain %q", respC.Answer, "129.97.208.23")
 			}
 		}()
 	}
+	clients.Done()
 	wg.Wait()
 }
