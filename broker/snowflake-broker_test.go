@@ -1217,12 +1217,33 @@ func TestMetricsForProxyPolls(t *testing.T) {
 	for i, proxyType := range []string{"", "standalone", "badge", "webext"} {
 		pollProxyOnce(t, f, proxyPollBodyOfType(proxyType), fmt.Sprintf("129.97.208.%d", 23+i))
 	}
+	before := time.Now().UTC().Truncate(time.Second)
 	f.ctx.metrics.printMetrics()
+	after := time.Now().UTC().Truncate(time.Second)
 
 	metricsStr := f.buf.String()
-	wantPrefix := "snowflake-stats-end " + time.Now().UTC().Format("2006-01-02 15:04:05") + " (86400 s)\nsnowflake-ips CA=4\n"
-	if !strings.HasPrefix(metricsStr, wantPrefix) {
-		t.Errorf("metrics do not start with %q; got:\n%s", wantPrefix, metricsStr)
+	header, rest, ok := strings.Cut(metricsStr, "\n")
+	if !ok {
+		t.Fatalf("metrics missing header newline: %q", metricsStr)
+	}
+	timestamp, ok := strings.CutPrefix(header, "snowflake-stats-end ")
+	if !ok {
+		t.Fatalf("invalid metrics header: %q", header)
+	}
+	timestamp, ok = strings.CutSuffix(timestamp, " (86400 s)")
+	if !ok {
+		t.Fatalf("invalid metrics header: %q", header)
+	}
+	const layout = "2006-01-02 15:04:05"
+	end, err := time.Parse(layout, timestamp)
+	if err != nil || end.Format(layout) != timestamp {
+		t.Fatalf("invalid metrics timestamp %q: %v", timestamp, err)
+	}
+	if end.Before(before) || end.After(after) {
+		t.Errorf("metrics timestamp %v outside [%v, %v]", end, before, after)
+	}
+	if !strings.HasPrefix(rest, "snowflake-ips CA=4\n") {
+		t.Errorf("metrics do not start with snowflake-ips CA=4 after header; got:\n%s", metricsStr)
 	}
 	for _, want := range []string{
 		"\nsnowflake-ips-standalone 1\n",
@@ -1386,7 +1407,7 @@ func TestConcurrency(t *testing.T) {
 		}
 		id := strings.TrimRight(base64.StdEncoding.EncodeToString(buf), "=")
 
-		datap := bytes.NewReader([]byte(fmt.Sprintf("{\"Sid\": \"%s\",\"Version\":\"1.0\",\"AcceptedRelayPattern\":\"snowflake.torproject.net\"}", id)))
+		datap := bytes.NewReader(fmt.Appendf(nil, "{\"Sid\": \"%s\",\"Version\":\"1.0\",\"AcceptedRelayPattern\":\"snowflake.torproject.net\"}", id))
 		rp, err := http.NewRequest("POST", "snowflake.broker/proxy", datap)
 		if err != nil {
 			t.Fatalf("http.NewRequest for proxy poll: %v", err)
