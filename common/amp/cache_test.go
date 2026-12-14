@@ -16,7 +16,6 @@ func TestDomainPrefixBasic(t *testing.T) {
 		domain, expected string
 	}{
 		{"", ""},
-		{"xn--", ""},
 		{"...", "---"},
 
 		// Should not apply mappings such as case folding and
@@ -53,6 +52,7 @@ func TestDomainPrefixBasic(t *testing.T) {
 
 	// Tests expecting an error.
 	for _, domain := range []string{
+		"xn--",
 		"xn---",
 	} {
 		output, err := domainPrefixBasic(domain)
@@ -122,6 +122,7 @@ func TestDomainPrefix(t *testing.T) {
 		"\u0314example.com",
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",  // 63 bytes
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", // 64 bytes
+		"xn--",
 		"xn--57hw060o.com",
 		"a b c",
 	} {
@@ -133,6 +134,9 @@ func TestDomainPrefix(t *testing.T) {
 		if err != nil {
 			t.Errorf("%+q → error %v", domain, err)
 		}
+	}
+	if got, want := domainPrefix("xn--"), domainPrefixFallback("xn--"); got != want {
+		t.Errorf("domainPrefix(%q) = %q, want fallback %q", "xn--", got, want)
 	}
 }
 
