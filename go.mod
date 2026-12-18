@@ -74,7 +74,7 @@ require (
 	github.com/puzpuzpuz/xsync/v4 v4.5.2 // indirect
 	github.com/txthinking/runnergroup v0.0.0-20250224021307-5864ffeb65ae // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
-	github.com/xtaci/xlib-go v1.0.7 // indirect
+	github.com/xtaci/xlib-go v1.0.8 // indirect
 	gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2 v2.14.1 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
