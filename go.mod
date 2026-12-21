@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.2
 	github.com/clarkduvall/hyperloglog v0.0.0-20171127014514-a0107a5d8004
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/miekg/dns v1.1.74
 	github.com/pion/dtls/v3 v3.1.16
 	github.com/pion/ice/v4 v4.4.10
