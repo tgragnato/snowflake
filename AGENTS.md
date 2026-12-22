@@ -1,4 +1,4 @@
-# Snowflake — Claude Instructions
+# Snowflake — Agents Instructions
 
 Read the following files before suggesting or generating any code:
 
